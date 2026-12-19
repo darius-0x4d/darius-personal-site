@@ -4,7 +4,7 @@ The maintained list of what a visitor can do on dariusmcfarland.com and how `dri
 
 ## Baseline preconditions
 
-- A production build served by `site.sh launch` at `http://127.0.0.1:3100`, or a deployment passed as `VERIFY_BASE_URL`.
+- A production build served by `site.sh launch` at `http://localhost:3000`, or a deployment passed as `VERIFY_BASE_URL`.
 - `site.sh doctor` passes, including Sanity reachable with at least one published post.
 - The browser starts with empty storage. Each journey gets a fresh context at 1280×900.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Drive the running site like a visitor and record evidence.
 // Usage: node drive.cjs [journey ...]   (no args = every journey)
-// Env: VERIFY_PORT (default 3100), VERIFY_BASE_URL (drive a deployment instead),
+// Env: VERIFY_PORT (default 3000), VERIFY_BASE_URL (drive a deployment instead),
 //      VERIFY_RUN_ID (default timestamp).
 // Writes .verify/evidence/<run-id>/{results.json,snapshot.json,*.png}.
 
@@ -19,7 +19,7 @@ function loadPlaywright() {
 const { chromium } = loadPlaywright();
 
 const ROOT = execSync("git rev-parse --show-toplevel", { cwd: __dirname }).toString().trim();
-const BASE = (process.env.VERIFY_BASE_URL || `http://127.0.0.1:${process.env.VERIFY_PORT || 3100}`).replace(/\/$/, "");
+const BASE = (process.env.VERIFY_BASE_URL || `http://localhost:${process.env.VERIFY_PORT || 3000}`).replace(/\/$/, "");
 const RUN_ID = process.env.VERIFY_RUN_ID || new Date().toISOString().replace(/[:.]/g, "-");
 const OUT = path.join(ROOT, ".verify", "evidence", RUN_ID);
 const SANITY_PROJECT = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || "6bgd3hc5";
@@ -178,9 +178,18 @@ const journeys = {
   },
 
   async studio(page, c) {
-    const res = await page.goto(`${BASE}/studio`);
+    const res = await page.goto(`${BASE}/studio`, { waitUntil: "networkidle" });
     c.see("status", res.status());
     c.expect(res.status() === 200, `GET /studio status ${res.status()}`);
+    // Signed out, a working Studio boots to "Choose login provider"; a broken one shows an error screen.
+    // Match visible text: Studio's internal element names change between Sanity versions.
+    const login = page.getByText(/login provider|log in|sign in/i).first();
+    await login.waitFor({ timeout: 20000 }).catch(() => {});
+    const text = (await page.locator("body").innerText()).replace(/\s+/g, " ").trim();
+    c.see("studioText", text.slice(0, 300));
+    c.expect(await login.isVisible(), "Studio did not reach its login screen");
+    c.expect(!/error|something went wrong/i.test(text), "Studio shows an error screen");
+    await page.screenshot({ path: path.join(OUT, "studio.png") });
     return {};
   },
 };

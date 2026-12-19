@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 cd "$ROOT"
 
-PORT="${VERIFY_PORT:-3100}"
+PORT="${VERIFY_PORT:-3000}"
 PNPM="${PNPM:-pnpm}"
 RUN_DIR="$ROOT/.verify/run"
 PID_FILE="$RUN_DIR/server.pid"
@@ -34,7 +34,7 @@ content_guard() {
 launch() {
   mkdir -p "$RUN_DIR"
   if server_alive; then echo "already running: pid $(cat "$PID_FILE") on port $PORT"; return 0; fi
-  if curl -s -o /dev/null "http://127.0.0.1:$PORT/"; then
+  if curl -s -o /dev/null "http://localhost:$PORT/"; then
     echo "FAIL: port $PORT is in use by a process this skill did not start. Set VERIFY_PORT." >&2; exit 1
   fi
   echo "node $(node -v), $PNPM $($PNPM -v)"
@@ -44,8 +44,8 @@ launch() {
   setsid $PNPM exec next start -p "$PORT" > "$LOG_FILE" 2>&1 < /dev/null &
   echo $! > "$PID_FILE"
   for _ in $(seq 1 60); do
-    if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/")" = "200" ]; then
-      echo "ready: http://127.0.0.1:$PORT (pid $(cat "$PID_FILE"))"; return 0
+    if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORT/")" = "200" ]; then
+      echo "ready: http://localhost:$PORT (pid $(cat "$PID_FILE"))"; return 0
     fi
     server_alive || { echo "FAIL: server exited"; tail -30 "$LOG_FILE"; exit 1; }
     sleep 1
@@ -56,7 +56,7 @@ launch() {
 doctor() {
   local ok=1
   if server_alive; then echo "ok   server pid $(cat "$PID_FILE")"; else echo "FAIL server not running (run launch)"; ok=0; fi
-  local code; code="$(curl -s -o "$RUN_DIR/doctor-home.html" -w '%{http_code}' "http://127.0.0.1:$PORT/" || true)"
+  local code; code="$(curl -s -o "$RUN_DIR/doctor-home.html" -w '%{http_code}' "http://localhost:$PORT/" || true)"
   if [ "$code" = "200" ] && grep -q "Darius McFarland" "$RUN_DIR/doctor-home.html"; then echo "ok   GET / -> 200 with site identity"; else echo "FAIL GET / -> $code"; ok=0; fi
   echo "info commit $(git rev-parse --short HEAD)$(git diff --quiet || echo ' (dirty)')"
   echo "info node $(node -v), next $(node -p "require('./node_modules/next/package.json').version" 2>/dev/null || echo '?'), react $(node -p "require('./node_modules/react/package.json').version" 2>/dev/null || echo '?')"

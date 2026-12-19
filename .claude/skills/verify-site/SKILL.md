@@ -15,12 +15,13 @@ All commands run from the repo root. Helpers live in `.claude/skills/verify-site
 .claude/skills/verify-site/scripts/site.sh launch
 ```
 
-This runs `pnpm install --frozen-lockfile`, `pnpm run build`, then `next start` on port 3100 (`VERIFY_PORT` overrides) in its own process group. It is ready when it prints `ready: http://127.0.0.1:3100`. Logs go to `.verify/run/{install,build,server}.log`.
+This runs `pnpm install --frozen-lockfile`, `pnpm run build`, then `next start` on port 3000 (`VERIFY_PORT` overrides) in its own process group. It is ready when it prints `ready: http://localhost:3000`. Logs go to `.verify/run/{install,build,server}.log`.
 
 - It forces `IS_TEMPLATE=false`. Without it, `pnpm run build` runs `lib/setup.mjs`, which deletes `lib/info.tsx` and `public/images` to reset the repo into a template. Launch fails if either path changed, and prints the restore command.
 - It sets the public Sanity project `6bgd3hc5` and dataset `production`. Both are visible in every page's image URLs, so they are not secrets.
 - Set `PNPM` to pin a pnpm build, e.g. `PNPM="npx -y pnpm@8.15.9"` when checking out a commit from before the `packageManager` field existed.
-- It refuses a port it did not take. Never drive a server this skill did not start.
+- It refuses a port it did not take. Never drive a server this skill did not start. Stop your own `pnpm dev` first.
+- The host must be `localhost:3000` (or `:3333`): those are the only origins in the Sanity project's CORS list, and the Studio cannot load its login from any other origin.
 
 ## Doctor
 

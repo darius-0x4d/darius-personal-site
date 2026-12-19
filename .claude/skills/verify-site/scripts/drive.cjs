@@ -1,0 +1,229 @@
+#!/usr/bin/env node
+// Drive the running site like a visitor and record evidence.
+// Usage: node drive.cjs [journey ...]   (no args = every journey)
+// Env: VERIFY_PORT (default 3100), VERIFY_BASE_URL (drive a deployment instead),
+//      VERIFY_RUN_ID (default timestamp).
+// Writes .verify/evidence/<run-id>/{results.json,snapshot.json,*.png}.
+
+const { execSync } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+
+function loadPlaywright() {
+  try {
+    return require("playwright");
+  } catch {
+    return require(path.join(process.env.NODE_PATH || "", "playwright"));
+  }
+}
+const { chromium } = loadPlaywright();
+
+const ROOT = execSync("git rev-parse --show-toplevel", { cwd: __dirname }).toString().trim();
+const BASE = (process.env.VERIFY_BASE_URL || `http://127.0.0.1:${process.env.VERIFY_PORT || 3100}`).replace(/\/$/, "");
+const RUN_ID = process.env.VERIFY_RUN_ID || new Date().toISOString().replace(/[:.]/g, "-");
+const OUT = path.join(ROOT, ".verify", "evidence", RUN_ID);
+const SANITY_PROJECT = process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || "6bgd3hc5";
+const SANITY_DATASET = process.env.NEXT_PUBLIC_SANITY_DATASET || "production";
+
+class Check {
+  constructor() {
+    this.failures = [];
+    this.observed = {};
+  }
+  expect(cond, message) {
+    if (!cond) this.failures.push(message);
+  }
+  see(key, value) {
+    this.observed[key] = value;
+  }
+}
+
+async function sanityCount(query) {
+  const url = `https://${SANITY_PROJECT}.api.sanity.io/v2023-11-11/data/query/${SANITY_DATASET}?query=${encodeURIComponent(query)}`;
+  const out = execSync(`curl -s --max-time 10 ${JSON.stringify(url)}`).toString();
+  return JSON.parse(out).result;
+}
+
+const mainText = (page) => page.locator("main").first().innerText();
+
+const journeys = {
+  async home(page, c) {
+    const res = await page.goto(`${BASE}/`);
+    c.expect(res.status() === 200, `GET / status ${res.status()}`);
+    const h1 = (await page.locator("h1").first().innerText()).trim();
+    c.see("h1", h1);
+    c.expect(h1 === "Darius McFarland", `h1 is "${h1}"`);
+    for (const heading of ["How'd I get here?", "Hit me up"]) {
+      c.expect(await page.getByRole("heading", { name: heading }).isVisible(), `heading "${heading}" missing`);
+    }
+    const socials = await page.locator('main a[target="_blank"]').evaluateAll((as) => as.map((a) => a.href));
+    c.see("socialLinks", socials);
+    c.expect(socials.length === 3, `expected 3 social links, saw ${socials.length}`);
+    const nav = await page.locator("aside nav a").allInnerTexts();
+    c.see("nav", nav);
+    c.expect(nav.join(",") === "home,blog", `nav is ${nav.join(",")}`);
+    await page.screenshot({ path: path.join(OUT, "home.png"), fullPage: true });
+    return { text: await mainText(page) };
+  },
+
+  async "blog-list"(page, c) {
+    await page.goto(`${BASE}/`);
+    await page.locator("aside nav a", { hasText: "blog" }).click();
+    await page.waitForURL(`${BASE}/blog`);
+    c.see("title", await page.title());
+    c.expect((await page.title()) === "Blog | Darius McFarland", `title is "${await page.title()}"`);
+    const cards = page.locator('main a[href^="/blog/"]');
+    const titles = await cards.locator("h3").allInnerTexts();
+    c.see("postTitles", titles);
+    const published = await sanityCount('count(*[_type=="post" && isArchived==false])');
+    c.see("sanityPublishedCount", published);
+    c.expect(titles.length === published, `page lists ${titles.length} posts, Sanity has ${published} published`);
+    await page.screenshot({ path: path.join(OUT, "blog-list.png"), fullPage: true });
+    return { text: await mainText(page) };
+  },
+
+  async "blog-post"(page, c) {
+    await page.goto(`${BASE}/blog`);
+    const card = page.locator('main a[href^="/blog/"]').first();
+    const cardTitle = (await card.locator("h3").innerText()).trim();
+    const href = await card.getAttribute("href");
+    await card.click();
+    await page.waitForURL(`${BASE}${href}`);
+    const h1 = (await page.locator("h1").first().innerText()).trim();
+    c.see("slug", href);
+    c.see("h1", h1);
+    c.expect(h1 === cardTitle, `post h1 "${h1}" != card title "${cardTitle}"`);
+    const body = await mainText(page);
+    c.see("bodyChars", body.length);
+    c.expect(body.length > 500, `post body only ${body.length} chars`);
+    c.see("codeBlocks", await page.locator("main pre").count());
+    const ogImage = await page.locator('meta[property="og:image"]').getAttribute("content");
+    c.see("ogImage", ogImage);
+    await page.screenshot({ path: path.join(OUT, "blog-post.png"), fullPage: true });
+    await page.getByRole("link", { name: "Return to All Posts" }).click();
+    await page.waitForURL(`${BASE}/blog`);
+    return { text: body };
+  },
+
+  async "blog-missing"(page, c) {
+    const res = await page.goto(`${BASE}/blog/verify-site-no-such-post`);
+    c.see("status", res.status());
+    c.expect(res.status() === 404, `missing post status ${res.status()}`);
+    c.expect(await page.getByText("This page could not be found.").isVisible(), "404 text missing");
+    return {};
+  },
+
+  async theme(page, c) {
+    await page.emulateMedia({ colorScheme: "light" });
+    // networkidle: a click before hydration is a no-op, and a visitor clicks after load.
+    await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+    const before = await page.evaluate(() => document.documentElement.className);
+    // The toggle has no accessible name; it is the only button in the sidebar nav.
+    await page.locator("aside nav button").click();
+    await page.waitForFunction((b) => document.documentElement.className !== b, before, { timeout: 3000 }).catch(() => {});
+    const after = await page.evaluate(() => document.documentElement.className);
+    const stored = await page.evaluate(() => localStorage.getItem("theme"));
+    c.see("classBefore", before);
+    c.see("classAfter", after);
+    c.see("storedTheme", stored);
+    c.expect(/\blight\b/.test(before) && /\bdark\b/.test(after), `class went "${before}" -> "${after}"`);
+    c.expect(stored === "dark", `localStorage theme is ${stored}`);
+    await page.reload();
+    c.expect(/\bdark\b/.test(await page.evaluate(() => document.documentElement.className)), "dark theme lost on reload");
+    await page.screenshot({ path: path.join(OUT, "theme-dark.png") });
+    return {};
+  },
+
+  async seo(page, c) {
+    const robots = await page.request.get(`${BASE}/robots.txt`);
+    const robotsText = await robots.text();
+    c.expect(robots.status() === 200 && /Disallow: \/studio\//.test(robotsText), "robots.txt missing studio disallow");
+    const sitemap = await page.request.get(`${BASE}/sitemap.xml`);
+    const sitemapText = await sitemap.text();
+    const urls = [...sitemapText.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    c.see("sitemapUrls", urls);
+    c.expect(sitemap.status() === 200 && urls.some((u) => u.includes("/blog/")), "sitemap has no blog posts");
+    return { text: robotsText + "\n" + urls.join("\n") };
+  },
+
+  async "og-image"(page, c) {
+    await page.goto(`${BASE}/blog`);
+    const slug = (await page.locator('main a[href^="/blog/"]').first().getAttribute("href")).split("/").pop();
+    const og = await page.request.get(`${BASE}/blog/og/${slug}?slug=${slug}`);
+    const ogBody = await og.body();
+    c.see("slug", slug);
+    c.see("status", og.status());
+    c.see("contentType", og.headers()["content-type"]);
+    c.see("bytes", ogBody.length);
+    c.expect(og.status() === 200 && /image\/png/.test(og.headers()["content-type"] || ""), `og image: ${og.status()} ${og.headers()["content-type"]}`);
+    fs.writeFileSync(path.join(OUT, "og-image.png"), ogBody);
+    return {};
+  },
+
+  async guestbook(page, c) {
+    const res = await page.goto(`${BASE}/guestbook`);
+    c.see("status", res.status());
+    c.expect(res.status() === 200, `GET /guestbook status ${res.status()}`);
+    c.expect((await page.locator("h1").first().innerText()).trim() === "Guestbook", "guestbook h1 missing");
+    const text = await mainText(page);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Sign the Guestbook" }).click();
+    const dialog = page.getByRole("dialog", { name: "Sign In" });
+    c.expect(await dialog.isVisible(), "sign-in dialog did not open");
+    const providers = (await dialog.innerText()).match(/Sign in with \w+/g) || [];
+    c.see("providers", providers);
+    c.expect(providers.join(",") === "Sign in with GitHub,Sign in with Google", `providers: ${providers.join(",")}`);
+    await page.screenshot({ path: path.join(OUT, "guestbook.png"), fullPage: true });
+    return { text };
+  },
+
+  async studio(page, c) {
+    const res = await page.goto(`${BASE}/studio`);
+    c.see("status", res.status());
+    c.expect(res.status() === 200, `GET /studio status ${res.status()}`);
+    return {};
+  },
+};
+
+async function main() {
+  const wanted = process.argv.slice(2);
+  const unknown = wanted.filter((j) => !journeys[j]);
+  if (unknown.length) {
+    console.error(`unknown journey(s): ${unknown.join(", ")}. Known: ${Object.keys(journeys).join(", ")}`);
+    process.exit(2);
+  }
+  fs.mkdirSync(OUT, { recursive: true });
+  const browser = await chromium.launch();
+  // Re-running some journeys under the same run id updates them in place.
+  const prior = (file) => (fs.existsSync(path.join(OUT, file)) ? JSON.parse(fs.readFileSync(path.join(OUT, file), "utf8")) : {});
+  const results = prior("results.json");
+  const snapshot = prior("snapshot.json");
+  for (const name of wanted.length ? wanted : Object.keys(journeys)) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    const pageErrors = [];
+    const consoleErrors = [];
+    page.on("pageerror", (e) => pageErrors.push(String(e)));
+    page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text()));
+    const c = new Check();
+    try {
+      const out = await journeys[name](page, c);
+      if (out.text !== undefined) snapshot[name] = out.text.replace(/\s+/g, " ").trim();
+    } catch (e) {
+      c.failures.push(`threw: ${e.message.split("\n")[0]}`);
+      await page.screenshot({ path: path.join(OUT, `${name}-error.png`), fullPage: true }).catch(() => {});
+    }
+    c.expect(pageErrors.length === 0, `uncaught page errors: ${pageErrors.join(" | ")}`);
+    results[name] = { pass: c.failures.length === 0, failures: c.failures, observed: c.observed, consoleErrors };
+    console.log(`${results[name].pass ? "PASS" : "FAIL"} ${name}${c.failures.length ? "  " + c.failures.join("; ") : ""}`);
+    await context.close();
+  }
+  await browser.close();
+  fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify(results, null, 2));
+  fs.writeFileSync(path.join(OUT, "snapshot.json"), JSON.stringify(snapshot, null, 2));
+  console.log(`evidence: ${OUT}`);
+  const ran = wanted.length ? wanted : Object.keys(journeys);
+  process.exit(ran.every((n) => results[n].pass) ? 0 : 1);
+}
+
+main();

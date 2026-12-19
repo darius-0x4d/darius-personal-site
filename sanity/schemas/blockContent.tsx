@@ -1,9 +1,9 @@
 import { defineType, defineArrayMember, BlockDecoratorProps } from "sanity";
-import { LinkIcon } from "@sanity/icons";
+import { LinkIcon } from "@sanity/icons/Link";
 import { HighlighterIcon } from "lucide-react";
 import React from "react";
 
-const HighlightDecorator = (props: BlockDecoratorProps): JSX.Element => {
+const HighlightDecorator = (props: BlockDecoratorProps): React.JSX.Element => {
   return (
     <span
       style={{

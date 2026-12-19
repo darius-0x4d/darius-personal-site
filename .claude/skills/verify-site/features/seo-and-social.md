@@ -25,4 +25,6 @@ Preconditions: server healthy, Sanity reachable.
 ## Gotchas
 
 - The route reads the slug from the `?slug=` query, but post metadata links to `/blog/og/<slug>` with no query. That fallback URL is only used for posts without a main image.
-- **Cloud sessions:** while the route uses `runtime = "edge"`, its Sanity fetch bypasses the session proxy and returns 500 locally even though production serves the PNG. Run `og-image` with `VERIFY_BASE_URL` set to a deployment in that case, and say which one you checked.
+- The route runs on the Node.js runtime and reads its fonts from `public/fonts` with `fs`. `next.config.js` lists those fonts in `outputFileTracingIncludes`; if a deployment's OG image fails while local passes, check that entry first.
+- The post metadata links to `/blog/og/<slug>`; the route also accepts the older `?slug=<slug>` form. An unknown slug returns 404.
+- Before the Next 16 upgrade the route used the Edge runtime, which bypassed the cloud session proxy and returned 500 locally. Baselines from that era show `og-image` failing for that reason only.

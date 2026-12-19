@@ -17,12 +17,29 @@ const nextConfig = {
       },
     ],
   },
-  experimental: {},
+  // The OG image route reads its fonts from disk; ship them with that function.
+  outputFileTracingIncludes: {
+    "/blog/og/[slug]": ["./public/fonts/**"],
+  },
   headers() {
     return [
       {
         source: "/(.*)",
         headers: securityHeaders,
+      },
+      // Site CSP everywhere except the embedded Sanity Studio...
+      {
+        source: "/",
+        headers: [cspHeader(ContentSecurityPolicy)],
+      },
+      {
+        source: "/:path((?!(?:studio|local-studio)(?:/|$)).*)",
+        headers: [cspHeader(ContentSecurityPolicy)],
+      },
+      // ...which also loads its bridge script and fonts from Sanity's CDNs.
+      {
+        source: "/:path(studio|local-studio)/:rest*",
+        headers: [cspHeader(StudioContentSecurityPolicy)],
       },
     ];
   },
@@ -39,12 +56,19 @@ const ContentSecurityPolicy = `
     font-src 'self';
 `;
 
-const securityHeaders = [
-  // https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP
-  {
+const StudioContentSecurityPolicy = ContentSecurityPolicy.replace(
+  "script-src 'self'",
+  "script-src 'self' core.sanity-cdn.com"
+).replace("font-src 'self'", "font-src 'self' design-system-static.sanity.io");
+
+function cspHeader(policy) {
+  return {
     key: "Content-Security-Policy",
-    value: ContentSecurityPolicy.replace(/\n/g, ""),
-  },
+    value: policy.replace(/\n/g, ""),
+  };
+}
+
+const securityHeaders = [
   // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Referrer-Policy
   {
     key: "Referrer-Policy",

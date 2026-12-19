@@ -41,7 +41,7 @@ With no journeys named, it runs all of them. Each prints `PASS` or `FAIL` with t
 
 Journeys: `home`, `blog-list`, `blog-post`, `blog-missing`, `theme`, `seo`, `og-image`, `guestbook`, `studio`. The [feature map](features/README.md) says what each proves and how a visitor reaches it.
 
-Drive a deployment instead of the local build with `VERIFY_BASE_URL=https://<deployment>`. Do this for `og-image` in a cloud session (see its gotcha).
+Drive a deployment instead of the local build with `VERIFY_BASE_URL=https://<deployment>`. Do this to confirm a preview deployment before merging.
 
 Playwright resolves from the project or from the global `NODE_PATH`. On a machine without it, run `pnpm dlx playwright install chromium` once, then `NODE_PATH=$(pnpm root -g) node ...`.
 
@@ -78,4 +78,4 @@ Kills only the process group that `launch` started, using `.verify/run/server.pi
 ## Environment notes
 
 - In a Claude Code cloud session the network allowlist must include `6bgd3hc5.api.sanity.io`, `cdn.sanity.io`, `fonts.googleapis.com` and `fonts.gstatic.com`. The `darius-personal-site` cloud environment already allows them.
-- Node's HTTP client ignores `HTTPS_PROXY` unless `NODE_USE_ENV_PROXY=1` (Node ≥ 22.21). `site.sh` sets it when a proxy is configured. Code on the Edge runtime still bypasses it.
+- Node's HTTP client ignores `HTTPS_PROXY` unless `NODE_USE_ENV_PROXY=1` (Node ≥ 22.21). `site.sh` sets it when a proxy is configured. Code on the Edge runtime would bypass it; the site no longer uses it.

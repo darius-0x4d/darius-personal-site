@@ -1,7 +1,7 @@
+@import "./syntax-highlight-theme.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-@import "./syntax-highlight-theme.css";
 
 @layer base {
   :root {

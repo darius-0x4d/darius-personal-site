@@ -31,7 +31,3 @@ strictDepBuilds: true
 allowBuilds:
   # Its postinstall only checks the binary, which ships in a platform package.
   esbuild: false
-  # Prisma is not used by the app; these go when the dependency is removed.
-  prisma: false
-  '@prisma/client': false
-  '@prisma/engines': false

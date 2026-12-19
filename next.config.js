@@ -1,5 +1,3 @@
-const { get } = require("@vercel/edge-config");
-
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
@@ -20,13 +18,6 @@ const nextConfig = {
     ],
   },
   experimental: {},
-  redirects() {
-    try {
-      return get("redirects");
-    } catch {
-      return [];
-    }
-  },
   headers() {
     return [
       {

@@ -63,6 +63,11 @@ doctor() {
   local q='count(*[_type=="post" && isArchived==false])'
   local count; count="$(curl -s --max-time 10 -G "https://$NEXT_PUBLIC_SANITY_PROJECT_ID.api.sanity.io/v2023-11-11/data/query/$NEXT_PUBLIC_SANITY_DATASET" --data-urlencode "query=$q" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).result)}catch{console.log("")}})')"
   if [ -n "$count" ]; then echo "ok   Sanity reachable, $count published posts"; else echo "FAIL Sanity API unreachable (network allowlist?)"; ok=0; fi
+  # lib/setup.mjs deletes the personal content unless dotenv reads IS_TEMPLATE=false
+  # from .env. launch forces it, so check what a real build would see.
+  local tmpl
+  tmpl=$(env -u IS_TEMPLATE node --input-type=module -e 'import d from "dotenv"; d.config({ quiet: true }); process.stdout.write(String(process.env.IS_TEMPLATE))' 2>/dev/null)
+  if [ "$tmpl" = "false" ]; then echo "ok   .env keeps setup.mjs from deleting content (IS_TEMPLATE=false)"; else echo "FAIL dotenv read IS_TEMPLATE=$tmpl from .env; a real build would delete lib/info.tsx and public/images"; ok=0; fi
   [ "$ok" = 1 ]
 }
 

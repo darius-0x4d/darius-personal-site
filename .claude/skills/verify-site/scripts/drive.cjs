@@ -173,6 +173,12 @@ const journeys = {
     const providers = (await dialog.innerText()).match(/Sign in with \w+/g) || [];
     c.see("providers", providers);
     c.expect(providers.join(",") === "Sign in with GitHub,Sign in with Google", `providers: ${providers.join(",")}`);
+    // Wait for the open animation to finish so screenshots compare across runs.
+    await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    const box = await dialog.boundingBox();
+    const vp = page.viewportSize();
+    c.see("dialogCenterOffset", box ? [Math.round(box.x + box.width / 2 - vp.width / 2), Math.round(box.y + box.height / 2 - vp.height / 2)] : null);
+    c.expect(box && Math.abs(box.x + box.width / 2 - vp.width / 2) <= 2 && Math.abs(box.y + box.height / 2 - vp.height / 2) <= 2, "sign-in dialog is not centered");
     await page.screenshot({ path: path.join(OUT, "guestbook.png"), fullPage: true });
     return { text };
   },

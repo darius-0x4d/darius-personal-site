@@ -2,7 +2,7 @@ import * as React from "react";
 
 // Based off code from Tim Wilson: https://twitter.com/actualTimWilson/status/1707408675424383443
 
-export const BlurredBackground = (): JSX.Element => {
+export const BlurredBackground = (): React.JSX.Element => {
   return (
     <div className="absolute flex-initial w-[90vw] items-center justify-center h-48 lg:h-32">
       <div className="absolute inset-0 flex items-center justify-center overflow-hidden blur-[10vw] saturate-150">

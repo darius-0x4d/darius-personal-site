@@ -1,0 +1,33 @@
+# Supply-chain protections. Reference: https://pnpm.io/settings
+
+# Refuse any package version published less than 7 days ago, including
+# transitive dependencies and the pnpm version pinned in package.json.
+# Most malicious releases are caught and unpublished within hours.
+# Strict mode is on because this is set explicitly: an install fails
+# rather than falling back to a version that is too new.
+minimumReleaseAge: 10080
+
+# Fail if a package's publish trust drops compared with earlier releases,
+# such as a version without provenance after versions with it. This is
+# the signature of a hijacked maintainer account.
+trustPolicy: no-downgrade
+# Reviewed exceptions. Each names one exact version and why it is safe.
+trustPolicyExclude:
+  # v4 maintenance release (2024-07) published without provenance after
+  # v5 releases had it. Same maintainer, 2+ years in the wild. Pulled in
+  # by next-auth 4.
+  - 'jose@4.15.9'
+  # 2023-07 backports of the ReDoS fix (CVE-2022-25883) to the 5.x and
+  # 6.x lines, published without provenance after 7.x had it.
+  - 'semver@5.7.2'
+  - 'semver@6.3.1'
+
+# Only direct dependencies may come from git or tarball URLs.
+blockExoticSubdeps: true
+
+# Dependency install scripts do not run unless approved below, and an
+# unapproved one fails the install.
+strictDepBuilds: true
+allowBuilds:
+  # Its postinstall only checks the binary, which ships in a platform package.
+  esbuild: false

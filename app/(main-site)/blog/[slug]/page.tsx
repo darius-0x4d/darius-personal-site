@@ -12,9 +12,13 @@ import { ArrowLeftIcon } from "@radix-ui/react-icons";
 import Link from "next/link";
 import ViewCounter from "../view-counter";
 
-export async function generateMetadata({ params }): Promise<Metadata> {
+type Props = { params: Promise<{ slug: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata | undefined> {
+  const { slug } = await params;
   const post = await client.fetch<PostSchemaType>(
-    `*[_type == "post" && slug.current == "${params.slug}" && isArchived == false][0]`,
+    `*[_type == "post" && slug.current == $slug && isArchived == false][0]`,
+    { slug },
     {
       next: {
         revalidate: 3600, // look for updates to revalidate cache every hour
@@ -33,7 +37,7 @@ export async function generateMetadata({ params }): Promise<Metadata> {
       description: post.overview[0].children[0].text,
       type: "article",
       publishedTime: post.publishedAt,
-      url: `https://www.dariusmcfarland.com/blog/${params.slug}`,
+      url: `https://www.dariusmcfarland.com/blog/${slug}`,
       images: post.mainImage
         ? [
             {
@@ -42,7 +46,7 @@ export async function generateMetadata({ params }): Promise<Metadata> {
           ]
         : [
             {
-              url: `https://www.dariusmcfarland.com/blog/og/${params.slug}`, // fall back to our custom og image if we don't have a main image for the post
+              url: `https://www.dariusmcfarland.com/blog/og/${slug}`, // fall back to our custom og image if we don't have a main image for the post
             },
           ],
     },
@@ -58,7 +62,7 @@ export async function generateMetadata({ params }): Promise<Metadata> {
           ]
         : [
             {
-              url: `https://www.dariusmcfarland.com/blog/og/${params.slug}`,
+              url: `https://www.dariusmcfarland.com/blog/og/${slug}`,
             },
           ],
       creator: "@darius_0x4d",
@@ -67,9 +71,10 @@ export async function generateMetadata({ params }): Promise<Metadata> {
   };
 }
 
-export default async function Blog({ params }) {
+export default async function Blog({ params }: Props) {
+  const { slug } = await params;
   const post = await client.fetch<PostSchemaType>(
-    `*[_type == "post" && slug.current == "${params.slug}"]{
+    `*[_type == "post" && slug.current == $slug]{
       ..., 
       body[]{
         ...,
@@ -81,6 +86,7 @@ export default async function Blog({ params }) {
         },
       },
     }[0]`,
+    { slug },
     {
       next: {
         revalidate: 3600, // look for updates to revalidate cache every hour
@@ -102,7 +108,7 @@ export default async function Blog({ params }) {
           {prettyPrintDate(post.publishedAt)}
         </div>
         {/* <div className="text-muted-foreground tracking-tighter">
-          <ViewCounter slug={params.slug} trackView></ViewCounter>
+          <ViewCounter slug={slug} trackView></ViewCounter>
         </div> */}
       </div>
       {post.mainImage ? (

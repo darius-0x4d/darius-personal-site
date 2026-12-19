@@ -112,7 +112,7 @@ const StyledBlock = (props) => {
         </blockquote>
       ),
       normal: ({ children }) => (
-        <p className="leading-7 [&:not(:first-child)]:mt-6">{children}</p>
+        <p className="leading-7 not-first:mt-6">{children}</p>
       ),
 
       // Ex. 2: rendering custom styles

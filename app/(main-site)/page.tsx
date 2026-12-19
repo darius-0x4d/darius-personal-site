@@ -28,8 +28,8 @@ export const metadata = {
 
 export default async function HomePage() {
   return (
-    <section className="grid grid-rows-[repeat(2,_minmax(0,_0.5fr))] lg:gap-y-16">
-      <div className="mt-12 h-[37.25rem]">
+    <section className="grid grid-rows-[repeat(2,minmax(0,0.5fr))] lg:gap-y-16">
+      <div className="mt-12 h-149">
         <BlurredBackground />
       </div>
       <div>
@@ -49,7 +49,7 @@ export default async function HomePage() {
           <div className="w-80">
             <ul>
               <li className="relative flex items-baseline gap-6 pb-5">
-                <div className="before:absolute before:left-[5.5px] before:h-full before:w-[1px] before:bg-gray-400">
+                <div className="before:absolute before:left-[5.5px] before:h-full before:w-px before:bg-gray-400">
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     width="12"
@@ -70,7 +70,7 @@ export default async function HomePage() {
                 </div>
               </li>
               <li className="relative flex items-baseline gap-6 pb-5">
-                <div className="before:absolute before:left-[5.5px] before:h-full before:w-[1px] before:bg-gray-400">
+                <div className="before:absolute before:left-[5.5px] before:h-full before:w-px before:bg-gray-400">
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     width="12"

@@ -1,37 +1,41 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { prettyPrintDate } from "@/lib/utils";
 import { ImageResponse } from "next/og";
 import { client } from "sanity/lib/client";
 import { PostSchemaType } from "sanity/schema-types/post-schema-type";
 
-export const runtime = "edge";
+// Runs on the default Node.js runtime (Vercel deprecated the Edge runtime).
+const fontsDir = join(process.cwd(), "public", "fonts");
 
 // This entire design is heavily, heavily, (basically stolen exactly) from Guillermo Rauch's website: https://github.com/rauchg/blog/blob/24df4e40983ad515a8d0b53f8b4ac38c82abcc56/app/(post)/og/%5Bid%5D/route.tsx
-export async function GET(request: Request) {
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ slug: string }> }
+) {
   try {
     const { searchParams } = new URL(request.url);
+    // Metadata links to /blog/og/<slug>; older links also pass ?slug=<slug>.
+    const slug = searchParams.get("slug") ?? (await params).slug;
 
-    const raleway = await fetch(
-      new URL(
-        "../../../../../public/fonts/Raleway-Regular.ttf",
-        import.meta.url
-      )
-    ).then((res) => res.arrayBuffer());
-
-    const ralewaySemiBold = await fetch(
-      new URL(
-        "../../../../../public/fonts/Raleway-SemiBold.ttf",
-        import.meta.url
-      )
-    ).then((res) => res.arrayBuffer());
+    const [raleway, ralewaySemiBold] = await Promise.all([
+      readFile(join(fontsDir, "Raleway-Regular.ttf")),
+      readFile(join(fontsDir, "Raleway-SemiBold.ttf")),
+    ]);
 
     const post = await client.fetch<PostSchemaType>(
-      `*[_type == "post" && slug.current == "${searchParams.get("slug")}"][0]`,
+      `*[_type == "post" && slug.current == $slug][0]`,
+      { slug },
       {
         next: {
           revalidate: 3600, // look for updates to revalidate cache every hour
         },
       }
     );
+
+    if (!post) {
+      return new Response("Not found", { status: 404 });
+    }
 
     return new ImageResponse(
       (
@@ -69,11 +73,11 @@ export async function GET(request: Request) {
         fonts: [
           {
             name: "Raleway",
-            data: await raleway,
+            data: raleway,
           },
           {
             name: "Raleway Semi-Bold",
-            data: await ralewaySemiBold,
+            data: ralewaySemiBold,
           },
         ],
       }

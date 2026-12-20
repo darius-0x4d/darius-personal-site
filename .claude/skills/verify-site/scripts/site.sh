@@ -22,6 +22,16 @@ export NEXT_TELEMETRY_DISABLED=1
 # Node's http client ignores HTTPS_PROXY unless asked (Node >= 22.21).
 if [ -n "${HTTPS_PROXY:-}${https_proxy:-}" ]; then export NODE_USE_ENV_PROXY=1; fi
 
+# Guestbook and agent counters. VERIFY_DATABASE_URL points at a throwaway
+# Postgres; never a production database. Without it the guestbook shows
+# "unavailable" and the agents journey fails.
+if [ -n "${VERIFY_DATABASE_URL:-}" ]; then
+  export POSTGRES_URL="$VERIFY_DATABASE_URL"
+  # Local-only values so sessions and visit hashing work under next start.
+  export NEXTAUTH_SECRET="${NEXTAUTH_SECRET:-verify-site-local-only}"
+  export NEXTAUTH_URL="http://localhost:$PORT"
+fi
+
 server_alive() { [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; }
 
 content_guard() {
@@ -41,6 +51,7 @@ launch() {
   $PNPM install --frozen-lockfile > "$RUN_DIR/install.log" 2>&1 || { tail -30 "$RUN_DIR/install.log"; exit 1; }
   if ! $PNPM run build > "$BUILD_LOG" 2>&1; then tail -40 "$BUILD_LOG"; content_guard; exit 1; fi
   content_guard
+  if [ -n "${POSTGRES_URL:-}" ]; then node scripts/db-migrate.mjs > "$RUN_DIR/migrate.log" 2>&1 || { cat "$RUN_DIR/migrate.log"; exit 1; }; fi
   setsid $PNPM exec next start -p "$PORT" > "$LOG_FILE" 2>&1 < /dev/null &
   echo $! > "$PID_FILE"
   for _ in $(seq 1 60); do
@@ -63,6 +74,12 @@ doctor() {
   local q='count(*[_type=="post" && isArchived==false])'
   local count; count="$(curl -s --max-time 10 -G "https://$NEXT_PUBLIC_SANITY_PROJECT_ID.api.sanity.io/v2023-11-11/data/query/$NEXT_PUBLIC_SANITY_DATASET" --data-urlencode "query=$q" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).result)}catch{console.log("")}})')"
   if [ -n "$count" ]; then echo "ok   Sanity reachable, $count published posts"; else echo "FAIL Sanity API unreachable (network allowlist?)"; ok=0; fi
+  if [ -n "${POSTGRES_URL:-}" ]; then
+    if node -e 'const c=new (require("pg").Client)({connectionString:process.env.POSTGRES_URL});c.connect().then(()=>c.query("select count(*) from guestbook")).then(()=>process.exit(0),()=>process.exit(1))' 2>/dev/null; then
+      echo "ok   database reachable and migrated"; else echo "FAIL database unreachable or not migrated (VERIFY_DATABASE_URL)"; ok=0; fi
+  else
+    echo "info no VERIFY_DATABASE_URL: guestbook shows unavailable, agents journey will fail"
+  fi
   # lib/setup.mjs deletes the personal content unless dotenv reads IS_TEMPLATE=false
   # from .env. launch forces it, so check what a real build would see.
   local tmpl

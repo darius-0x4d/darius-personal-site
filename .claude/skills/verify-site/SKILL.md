@@ -39,7 +39,9 @@ VERIFY_RUN_ID=<name> node .claude/skills/verify-site/scripts/drive.cjs [journey 
 
 With no journeys named, it runs all of them. Each prints `PASS` or `FAIL` with the reason, and the exit code is non-zero if any journey that ran failed. Rerunning some journeys under the same `VERIFY_RUN_ID` updates only those entries.
 
-Journeys: `home`, `blog-list`, `blog-post`, `blog-missing`, `theme`, `seo`, `og-image`, `guestbook`, `studio`. The [feature map](features/README.md) says what each proves and how a visitor reaches it.
+Journeys: `home`, `blog-list`, `blog-post`, `blog-missing`, `theme`, `seo`, `og-image`, `agents`, `guestbook-signed-in`, `guestbook`, `studio`. The [feature map](features/README.md) says what each proves and how a visitor reaches it.
+
+Set `VERIFY_DATABASE_URL` to a throwaway Postgres (never production) before `launch` to exercise the guestbook and agent counters: `site.sh` migrates it and sets local-only auth values. Without it the guestbook shows "unavailable" and `agents` and `guestbook-signed-in` fail.
 
 Drive a deployment instead of the local build with `VERIFY_BASE_URL=https://<deployment>`. Do this to confirm a preview deployment before merging.
 

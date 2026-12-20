@@ -1,109 +1,64 @@
 "use client";
 
-import * as z from "zod";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-  Form,
-} from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import DOMPurify from "dompurify";
+import { MAX_MESSAGE_LENGTH, checkMessage } from "lib/guestbook-message";
+import { deleteMyEntry, signGuestbook, type FormState } from "./actions";
 
-export default function GuestbookForm() {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
-  const [isFetching, setIsFetching] = useState(false);
-  const isMutating = isFetching || isPending;
-
-  const FormSchema = z.object({
-    guestbookMessage: z.string().min(1, {
-      message: "Your message must not be empty.",
-    }),
-  });
-
-  const form = useForm<z.infer<typeof FormSchema>>({
-    resolver: zodResolver(FormSchema),
-    defaultValues: {
-      guestbookMessage: "",
-    },
-  });
-
-  async function onSubmit(data: z.infer<typeof FormSchema>) {
-    setIsFetching(true);
-
-    const cleanedMessage = DOMPurify.sanitize(data.guestbookMessage);
-
-    if (!cleanedMessage.length) {
-      form.setError("guestbookMessage", {
-        message: "Message contains invalid text.",
-      });
-    } else {
-      const res = await fetch("/api/guestbook", {
-        body: JSON.stringify({
-          body: cleanedMessage,
-        }),
-        headers: {
-          "Content-Type": "application/json",
-        },
-        method: "POST",
-      });
-
-      const { error } = await res.json();
-      if (error) {
-        console.error(error);
-        // Handle API errors
-      }
-
-      form.resetField("guestbookMessage");
-    }
-
-    setIsFetching(false);
-    startTransition(() => {
-      // Refresh the current route and fetch new data from the server without
-      // losing client-side browser or React state.
-      router.refresh();
-    });
-  }
+export default function GuestbookForm({ existing }: { existing?: string }) {
+  const [state, formAction, pending] = useActionState<FormState, FormData>(signGuestbook, {});
+  const [localError, setLocalError] = useState<string>();
+  const error = localError ?? state.error;
 
   return (
-    <Form {...form}>
+    <div className="py-8 space-y-3">
       <form
-        onSubmit={form.handleSubmit(onSubmit)}
-        className="space-y-8 py-8"
-        style={{ opacity: !isMutating ? 1 : 0.7 }}
+        action={formAction}
+        onSubmit={(e) => {
+          // Instant feedback only; the server checks again.
+          const check = checkMessage(new FormData(e.currentTarget).get("message"));
+          setLocalError(check.ok ? undefined : check.error);
+          if (!check.ok) e.preventDefault();
+        }}
+        className="space-y-3"
       >
-        <FormField
-          control={form.control}
-          name="guestbookMessage"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Sign the Guestbook</FormLabel>
-              <FormControl>
-                <Input placeholder="Hello!" disabled={isPending} {...field} />
-              </FormControl>
-              <FormDescription>
-                This is where you can leave a message for everyone that views
-                the guestbook to see.
-              </FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
+        <label htmlFor="guestbook-message" className="text-sm font-medium">
+          {existing ? "Update your message" : "Sign the Guestbook"}
+        </label>
+        <Input
+          id="guestbook-message"
+          name="message"
+          defaultValue={existing}
+          placeholder="Hello!"
+          maxLength={MAX_MESSAGE_LENGTH}
+          autoComplete="off"
+          disabled={pending}
+          aria-invalid={Boolean(error)}
+          aria-describedby="guestbook-help"
         />
-        <div className="flex flex-row-reverse">
-          <Button type="submit" disabled={isMutating}>
-            Submit Message
+        <p id="guestbook-help" className="text-sm text-muted-foreground">
+          {error ? (
+            <span role="alert" className="text-destructive">{error}</span>
+          ) : state.saved ? (
+            "Saved. Thanks for stopping by!"
+          ) : (
+            "One message per person, up to 280 characters. You can edit or delete it later."
+          )}
+        </p>
+        <div className="flex flex-row-reverse gap-2">
+          <Button type="submit" disabled={pending}>
+            {existing ? "Update Message" : "Submit Message"}
           </Button>
         </div>
       </form>
-    </Form>
+      {existing ? (
+        <form action={deleteMyEntry} className="flex flex-row-reverse">
+          <Button type="submit" variant="ghost" disabled={pending}>
+            Delete my message
+          </Button>
+        </form>
+      ) : null}
+    </div>
   );
 }

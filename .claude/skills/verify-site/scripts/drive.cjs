@@ -61,7 +61,13 @@ const journeys = {
     c.expect(socials.length === 3, `expected 3 social links, saw ${socials.length}`);
     const nav = await page.locator("aside nav a").allInnerTexts();
     c.see("nav", nav);
-    c.expect(nav.join(",") === "home,blog", `nav is ${nav.join(",")}`);
+    // guestbook is linked only when a database is configured; a link to the
+    // "unavailable" page would be a bug.
+    c.expect(["home,blog", "home,blog,guestbook"].includes(nav.join(",")), `nav is ${nav.join(",")}`);
+    if (nav.includes("guestbook")) {
+      const gb = await (await page.request.get(`${BASE}/guestbook`)).text();
+      c.expect(!gb.includes("guestbook is unavailable"), "nav links to a guestbook that says unavailable");
+    }
     await page.screenshot({ path: path.join(OUT, "home.png"), fullPage: true });
     return { text: await mainText(page) };
   },

@@ -1,6 +1,6 @@
 # Guestbook
 
-Visitors sign in with GitHub or Google and leave one message each, which they can edit or delete. Entries live in Postgres (Neon in production). The page also shows the agent-visit panel (see [Agent visits](./agents.md)). It is not linked from the nav but is in the sitemap.
+Visitors sign in with GitHub or Google and leave one message each, which they can edit or delete. Entries live in Postgres (Neon in production). The page also shows the agent-visit panel (see [Agent visits](./agents.md)). The sidebar links to it, and the sitemap lists it, only when a Postgres URL is configured, so visitors never reach the "unavailable" page from the nav.
 
 ## Sub-features
 

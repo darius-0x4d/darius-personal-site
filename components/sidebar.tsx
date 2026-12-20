@@ -19,12 +19,12 @@ const navItems = {
     y: 34,
     w: "56px",
   },
-  // "/guestbook": {
-  //   name: "guestbook",
-  //   x: 118,
-  //   y: 69,
-  //   w: "100px",
-  // },
+  "/guestbook": {
+    name: "guestbook",
+    x: 118,
+    y: 69,
+    w: "100px",
+  },
 };
 
 function Logo() {
@@ -44,7 +44,13 @@ function Logo() {
   );
 }
 
-export default function Navbar() {
+// The guestbook link only shows once a database is connected, so visitors
+// never land on the "unavailable" page from the nav.
+export default function Navbar({
+  showGuestbook = false,
+}: {
+  showGuestbook?: boolean;
+}) {
   let pathname = usePathname();
   if (pathname?.includes("/blog/")) {
     pathname = "/blog";
@@ -103,25 +109,27 @@ export default function Navbar() {
               </>
             ) : null}
 
-            {Object.entries(navItems).map(([path, { name }]) => {
-              const isActive = path === pathname;
+            {Object.entries(navItems)
+              .filter(([path]) => showGuestbook || path !== "/guestbook")
+              .map(([path, { name }]) => {
+                const isActive = path === pathname;
 
-              return (
-                <Link
-                  key={path}
-                  href={path}
-                  className={clsx(
-                    "transition-all hover:text-neutral-800 dark:hover:text-neutral-200 py-[5px] px-[10px]",
-                    {
-                      "text-muted-foreground": !isActive,
-                      "font-bold": isActive,
-                    }
-                  )}
-                >
-                  {name}
-                </Link>
-              );
-            })}
+                return (
+                  <Link
+                    key={path}
+                    href={path}
+                    className={clsx(
+                      "transition-all hover:text-neutral-800 dark:hover:text-neutral-200 py-[5px] px-[10px]",
+                      {
+                        "text-muted-foreground": !isActive,
+                        "font-bold": isActive,
+                      },
+                    )}
+                  >
+                    {name}
+                  </Link>
+                );
+              })}
           </div>
           <div className="mt-1 md:mt-0">
             <ModeToggle />

@@ -45,6 +45,11 @@ const connectionString = [process.env.POSTGRES_URL, process.env.DATABASE_URL].fi
 
 let db: Kysely<Database> | null = null;
 
+/** Whether a Postgres database is configured. Opens no connection. */
+export function hasDatabase(): boolean {
+  return Boolean(connectionString);
+}
+
 /** The database, or null when none is configured (local builds, previews without one). */
 export function getDb(): Kysely<Database> | null {
   if (!connectionString) return null;

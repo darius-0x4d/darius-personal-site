@@ -10,7 +10,6 @@ import StyledBlock from "components/styled-block";
 import { Button } from "@/components/ui/button";
 import { ArrowLeftIcon } from "@radix-ui/react-icons";
 import Link from "next/link";
-import ViewCounter from "../view-counter";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -107,9 +106,6 @@ export default async function Blog({ params }: Props) {
         <div className="pt-1 tracking-tighter text-muted-foreground">
           {prettyPrintDate(post.publishedAt)}
         </div>
-        {/* <div className="text-muted-foreground tracking-tighter">
-          <ViewCounter slug={slug} trackView></ViewCounter>
-        </div> */}
       </div>
       {post.mainImage ? (
         <div className="flex justify-center">

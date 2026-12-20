@@ -61,7 +61,13 @@ const journeys = {
     c.expect(socials.length === 3, `expected 3 social links, saw ${socials.length}`);
     const nav = await page.locator("aside nav a").allInnerTexts();
     c.see("nav", nav);
-    c.expect(nav.join(",") === "home,blog", `nav is ${nav.join(",")}`);
+    // guestbook is linked only when a database is configured; a link to the
+    // "unavailable" page would be a bug.
+    c.expect(["home,blog", "home,blog,guestbook"].includes(nav.join(",")), `nav is ${nav.join(",")}`);
+    if (nav.includes("guestbook")) {
+      const gb = await (await page.request.get(`${BASE}/guestbook`)).text();
+      c.expect(!gb.includes("guestbook is unavailable"), "nav links to a guestbook that says unavailable");
+    }
     await page.screenshot({ path: path.join(OUT, "home.png"), fullPage: true });
     return { text: await mainText(page) };
   },
@@ -157,6 +163,111 @@ const journeys = {
     c.see("bytes", ogBody.length);
     c.expect(og.status() === 200 && /image\/png/.test(og.headers()["content-type"] || ""), `og image: ${og.status()} ${og.headers()["content-type"]}`);
     fs.writeFileSync(path.join(OUT, "og-image.png"), ogBody);
+    return {};
+  },
+
+  async agents(page, c) {
+    // Public panel counts, read the way a visitor sees them.
+    const counts = async () => {
+      await page.goto(`${BASE}/guestbook`, { waitUntil: "networkidle" });
+      const panel = page.locator('section[aria-labelledby="agents-heading"]');
+      c.expect(await panel.isVisible(), "agent panel missing (is VERIFY_DATABASE_URL set?)");
+      const rows = await panel.locator("tbody tr").evaluateAll((trs) =>
+        trs.map((tr) => [tr.cells[0].innerText.split(" · ")[0].trim(), Number(tr.cells[1].innerText.replace(/,/g, ""))])
+      );
+      return { map: Object.fromEntries(rows), text: await panel.innerText() };
+    };
+    const UA = {
+      gpt: "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot",
+      claude: "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
+      unknown: "Mozilla/5.0 (compatible; VerifySiteBot/1.0; +https://example.com)",
+      chrome: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+      curl: "curl/8.5.0",
+    };
+    // A fresh documentation-range IP per run, so the once-per-hour rule does
+    // not hide this run's visits. (On Vercel the platform sets x-real-ip; a
+    // client cannot.)
+    const ip = (n) => `198.51.100.${(Date.now() / 1000 + n * 37) % 250 | 0}`;
+    const hit = (path, ua, addr) => page.request.get(`${BASE}${path}`, { headers: { "user-agent": ua, "x-real-ip": addr }, maxRedirects: 0 });
+
+    const before = await counts();
+    await hit("/", UA.gpt, ip(1));
+    await hit("/blog", UA.gpt, ip(1)); // same agent, visitor and hour: not counted again
+    await hit("/", UA.unknown, ip(2));
+    await hit("/", UA.claude, ip(3)); // claims ClaudeBot from an address Anthropic did not publish
+    await hit("/", UA.chrome, ip(4));
+    await hit("/", UA.curl, ip(5));
+    await hit("/wp-admin", UA.gpt, ip(6)); // not a page on this site: never counted
+    await page.waitForTimeout(2000); // counting runs after the response
+    const after = await counts();
+
+    const delta = (name) => (after.map[name] || 0) - (before.map[name] || 0);
+    c.see("delta", { GPTBot: delta("GPTBot"), "Other bots": delta("Other bots"), ClaudeBot: delta("ClaudeBot") });
+    c.expect(delta("GPTBot") === 1, `GPTBot changed by ${delta("GPTBot")}, expected exactly 1`);
+    c.expect(delta("Other bots") === 1, `Other bots changed by ${delta("Other bots")}, expected 1`);
+    c.expect(delta("ClaudeBot") === 0, `unverified ClaudeBot claim changed the public count by ${delta("ClaudeBot")}`);
+    const total = (m) => Object.values(m).reduce((a, b) => a + b, 0);
+    c.expect(total(after.map) - total(before.map) === 2, `panel total changed by ${total(after.map) - total(before.map)}, expected 2 (browser, curl and /wp-admin must not count)`);
+    c.expect(!after.text.includes("VerifySiteBot"), "unknown agent name shown publicly");
+    await page.screenshot({ path: path.join(OUT, "agents.png"), fullPage: true });
+    return { text: after.text.replace(/\d+/g, "#") };
+  },
+
+  // Signed-in flows against a local build only: mints a session cookie with
+  // the local-only secret site.sh sets, so no real OAuth account is used.
+  async "guestbook-signed-in"(page, c) {
+    const secret = process.env.NEXTAUTH_SECRET || "verify-site-local-only";
+    c.expect(!process.env.VERIFY_BASE_URL, "runs only against the local build");
+    if (process.env.VERIFY_BASE_URL) return {};
+    const { encode } = require("next-auth/jwt");
+    const signInAs = async (uid, name) => {
+      await page.context().clearCookies();
+      const value = await encode({ token: { name, uid, sub: uid }, secret });
+      await page.context().addCookies([{ name: "next-auth.session-token", value, url: BASE, httpOnly: true, sameSite: "Lax" }]);
+      await page.goto(`${BASE}/guestbook`, { waitUntil: "load" });
+    };
+    const stamp = Date.now();
+    const uid = `github:verify-${stamp}`;
+    const who = `Verify ${stamp}`;
+    const entries = page.locator("main ul > li");
+    const form = page.getByLabel(/Sign the Guestbook|Update your message/);
+
+    // Visitor signs, with markup and a hidden bidi override in the message.
+    await signInAs(uid, who);
+    await form.fill("<b>hello</b>\u202e from verify-site");
+    await page.getByRole("button", { name: /Submit Message|Update Message/ }).click();
+    await page.getByText("Saved. Thanks for stopping by!").waitFor({ timeout: 10000 });
+    await page.reload({ waitUntil: "load" });
+    const mine = entries.filter({ hasText: `${who}:` });
+    c.expect((await mine.count()) === 1, `expected one entry for the visitor, found ${await mine.count()}`);
+    const shown = (await mine.first().locator("p").innerText()).trim();
+    c.see("shownEntry", shown);
+    c.expect(shown.replace(/\s+/g, " ") === `${who}: <b>hello</b> from verify-site` || shown === `${who}:<b>hello</b> from verify-site`, `entry shown as ${JSON.stringify(shown)}`);
+    c.expect((await mine.first().locator("b").count()) === 0, "markup in a message was rendered as HTML");
+    c.expect(await page.getByRole("button", { name: "Remove" }).count() === 0, "a visitor sees owner Remove buttons");
+
+    // An immediate edit hits the cooldown.
+    await form.fill("edited too fast");
+    await page.getByRole("button", { name: "Update Message" }).click();
+    // Scoped to the form: Next.js also renders a hidden route-announcer alert.
+    const alert = page.locator("#guestbook-help [role=alert]");
+    await alert.waitFor({ timeout: 10000 });
+    c.see("cooldownMessage", await alert.innerText());
+    c.expect(/Try again in/.test(await alert.innerText()), "no cooldown message on a rapid edit");
+
+    // Owner sees Remove buttons and the private review list.
+    await signInAs("github:121631245", "Site Owner");
+    c.expect((await page.getByRole("button", { name: "Remove" }).count()) > 0, "owner sees no Remove buttons");
+    c.expect(await page.getByRole("heading", { name: "Owner only: agent review" }).isVisible(), "owner review section missing");
+    await page.screenshot({ path: path.join(OUT, "guestbook-owner.png"), fullPage: true });
+
+    // Visitor deletes their own entry.
+    await signInAs(uid, who);
+    await page.getByRole("button", { name: "Delete my message" }).click();
+    await page.getByRole("button", { name: "Delete my message" }).waitFor({ state: "detached", timeout: 10000 });
+    await page.reload({ waitUntil: "load" });
+    c.expect((await entries.filter({ hasText: `${who}:` }).count()) === 0, "entry still shown after its author deleted it");
+    await page.context().clearCookies();
     return {};
   },
 

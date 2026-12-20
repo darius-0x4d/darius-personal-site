@@ -25,5 +25,6 @@ The maintained list of what a visitor can do on dariusmcfarland.com and how `dri
 - [Blog](./blog.md): post list from Sanity, reading a post, missing-post 404.
 - [Theme toggle](./theme.md): light and dark switch that persists across reloads.
 - [SEO and social](./seo-and-social.md): robots.txt, sitemap.xml, per-post Open Graph image.
-- [Guestbook](./guestbook.md): sign-in gated guestbook (database retired, page still served).
+- [Guestbook](./guestbook.md): one entry per signed-in visitor, stored in Postgres (Neon in production).
+- [Agent visits](./agents.md): aggregate crawler and AI-agent counts on the guestbook page.
 - [Studio](./studio.md): embedded Sanity Studio at `/studio`.

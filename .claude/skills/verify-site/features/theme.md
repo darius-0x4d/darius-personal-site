@@ -21,6 +21,6 @@ Preconditions: server healthy. The browser emulates `prefers-color-scheme: light
 
 ## Gotchas
 
-- **Known bug (fails in the baseline).** On a first visit the first click does nothing visible: it stores `light` while the page is already light. The second click switches to dark. The toggle decides from `localStorage`, which is empty until the first click, instead of from the resolved theme.
-- The button has no accessible name, so the journey selects it structurally. Adding an `aria-label` would let it use `getByRole("button", { name })`.
+- **Fixed bug.** Until December 2026 the first click on a first visit did nothing visible: the toggle read `localStorage` (empty until the first click) instead of `resolvedTheme`. Baselines before run `gb-agents` show `theme` failing for that reason.
+- The button is labelled "Toggle dark mode"; the journey still selects it as `aside nav button`.
 - Clicking before hydration is a no-op. Always wait for `networkidle`.

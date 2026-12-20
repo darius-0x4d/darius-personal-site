@@ -38,7 +38,10 @@ interface Database {
 
 // Neon's Vercel integration sets POSTGRES_URL and DATABASE_URL to the
 // pooled connection string.
-const connectionString = process.env.POSTGRES_URL || process.env.DATABASE_URL;
+// Anything else (like a leftover PlanetScale mysql:// URL) is ignored.
+const connectionString = [process.env.POSTGRES_URL, process.env.DATABASE_URL].find((u) =>
+  /^postgres(ql)?:\/\//.test(u ?? "")
+);
 
 let db: Kysely<Database> | null = null;
 
